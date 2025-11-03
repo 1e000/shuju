@@ -1,0 +1,13 @@
+.venv
+__pycache__
+.ipynb_checkpoints
+output_results/
+models/
+debug_crops/
+input_images/
+input_images2/
+input_images3/
+input_images复赛/
+复赛测试集fig.zip
+pipeline_run.log
+*.log
