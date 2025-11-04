@@ -6,7 +6,7 @@ dataset_type = 'CocoDataset'
 
 # data_root ONLY REQUIRED WHILE TRAINING
 # Specify Training Data root directory (data in COCO format) here
-data_root = '<PATH TO COCO TRAINING DATASET DIRECTORY>'
+data_root = '/root/autodl-tmp/extract-line-chart-data-main/models/chartdete/checkpoint.pth'
 
 image_size = (512, 512)
 classes = ('line', )

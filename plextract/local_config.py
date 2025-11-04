@@ -5,7 +5,7 @@ import os
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 输入输出目录
-INPUT_DIR = os.path.join(BASE_DIR, "input_images复赛")
+INPUT_DIR = os.path.join(BASE_DIR, "input_images", "zfig")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output_results")
 
 # 模型存放目录

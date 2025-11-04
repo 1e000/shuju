@@ -3,12 +3,12 @@ import os
 import gc
 import torch
 import cv2
-import uuid
 import json
 import numpy as np
 from tqdm import tqdm
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional
+from datetime import datetime
 import re  # ✅ 新增：用于文本提取正则
 
 from .local_config import INPUT_DIR, OUTPUT_DIR
@@ -74,13 +74,7 @@ def validate_curve_data(curves: List[dict]) -> bool:
             print(f"    ⚠️  曲线 {i} 只有 {len(points)} 个点（要求 ≥128）")
             return False
 
-        # 检查 2: X 坐标是否递增
-        x_coords = [p[0] for p in points]
-        if not all(x_coords[i] <= x_coords[i + 1] for i in range(len(x_coords) - 1)):
-            print(f"    ⚠️  曲线 {i} 的 X 坐标未按升序排列")
-            return False
-
-        # 检查 3: 是否有重复点（可能是 100% 重合）
+        # 检查 2: 是否有重复点（可能是 100% 重合）
         if len(points) != len(set(points)):
             print(f"    ⚠️  曲线 {i} 存在重复点")
             return False
@@ -320,38 +314,6 @@ def match_legends_to_curves(legends: List[str], curves: List[dict]) -> List[dict
 
     return curves
 
-
-def detect_subfigures_simple(chartdete_result: dict) -> List[str]:
-    """
-    简单检测组合图中的子图标签（最多支持 4 个子图）
-
-    策略：
-    1. 通过多个 y_axis_area/x_axis_area 判断组合图
-    2. 生成默认子图标签 (a), (b), (c), (d)
-    3. 最多支持 4 个子图
-
-    Args:
-        chartdete_result: ChartDete 检测结果
-
-    Returns:
-        List[str]: 子图标签列表，如 ["(a)", "(b)"] 或 ["/"]
-    """
-    # 统计轴区域数量
-    y_axis_count = sum(1 for key in chartdete_result.keys() if "y_axis_area" in key)
-    x_axis_count = sum(1 for key in chartdete_result.keys() if "x_axis_area" in key)
-
-    if y_axis_count > 1 or x_axis_count > 1:
-        # 取轴数量的最大值，但不超过 4
-        max_subfigs = min(max(y_axis_count, x_axis_count), 4)
-        subfig_labels = [f"({chr(97 + i)})" for i in range(max_subfigs)]  # (a), (b), (c), (d)
-
-        print(f"    🔍 检测到组合图: {y_axis_count} 个Y轴, {x_axis_count} 个X轴")
-        print(f"    📋 推断子图标签: {subfig_labels}")
-        return subfig_labels
-
-    return ["/"]  # 单图情况
-
-
 def parse_filename(filename: str) -> dict:
     """
     解析文件名，提取 DOI, Figure, Sub-figure
@@ -505,15 +467,11 @@ def process_single_image(
             chartdete_result["plot_area"] = [margin, margin, w - margin, h - margin]
             print(f"    📐 推算的 plot_area: {chartdete_result['plot_area']}")
 
-        # ✅ 检测子图（只调用一次）
-        subfig_labels = detect_subfigures_simple(chartdete_result)
-
+        # ✅ 子图标签：不再自动检测，优先使用文件名，否则为 "/"
         if filename_info['sub_figure'] != "/":
             detected_subfig = filename_info['sub_figure']
-        elif len(subfig_labels) == 1:
-            detected_subfig = subfig_labels[0]
         else:
-            detected_subfig = subfig_labels[0]
+            detected_subfig = "/"
             # print(f"    ⚠️  检测到多个子图但文件名未指定，默认使用: {detected_subfig}")
 
         # ✅ 提取图例（新增，无需额外模型）
@@ -588,6 +546,7 @@ def process_single_image(
         # Step 3.6: VLM 图例匹配（增强版）
         # ========================================
         print(f"  🤖 Step 3.6: VLM 图例匹配...")
+        vlm_result = None
         try:
             vlm_result = process_single_chart_with_vlm(
                 original_image_path=img_path,
@@ -605,19 +564,25 @@ def process_single_image(
                     if curve_id in legends:
                         curve["sample"] = legends[curve_id]
                         print(f"       {curve_id} → {legends[curve_id]}")
-                
-                # 更新轴标签（如果 VLM 提取到了）
-                vlm_x_label = vlm_result.get("x_label", "")
-                vlm_y_label = vlm_result.get("y_label", "")
-                if vlm_x_label and not x_label:
-                    x_label = vlm_x_label
-                    print(f"       X-axis label from VLM: {vlm_x_label}")
-                if vlm_y_label and not y_label:
-                    y_label = vlm_y_label
-                    print(f"       Y-axis label from VLM: {vlm_y_label}")
         except Exception as e:
             print(f"    ⚠️  VLM 匹配失败，使用 OCR 结果: {e}")
             # 继续使用 OCR 提取的图例
+        
+        # ✅ 严格以 VLM 的 xy label 为准
+        if vlm_result:
+            vlm_x_label = vlm_result.get("x_label", "")
+            vlm_y_label = vlm_result.get("y_label", "")
+            # 严格以 VLM 结果为准（即使为空字符串也使用）
+            x_label = vlm_x_label
+            y_label = vlm_y_label
+            if vlm_x_label:
+                print(f"       X-axis label from VLM: {vlm_x_label}")
+            else:
+                print(f"       X-axis label from VLM: (empty, using VLM result)")
+            if vlm_y_label:
+                print(f"       Y-axis label from VLM: {vlm_y_label}")
+            else:
+                print(f"       Y-axis label from VLM: (empty, using VLM result)")
 
         # ✅ 构建输出结果（符合新的 Excel 格式）
         result = {
@@ -672,7 +637,8 @@ def main():
     print("📊 材料曲线图数据提取系统 - 本地版（改进版）")
     print("=" * 60)
 
-    run_id = str(uuid.uuid4())[:8]
+    # 使用时间戳作为运行ID（格式：YYYYMMDD_HHMMSS）
+    run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
     base_output = os.path.join(OUTPUT_DIR, f"run_{run_id}")
     os.makedirs(base_output, exist_ok=True)
 

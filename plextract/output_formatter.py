@@ -127,12 +127,9 @@ def format_coordinates(points: List[tuple]) -> str:
     if not points:
         return ""
 
-    # ✅ 确保坐标点按 X 轴升序排列（比赛要求）
-    sorted_points = sorted(points, key=lambda p: p[0])
-
     # 格式化为字符串（每行一个点，保留 6 位小数）
     lines = []
-    for x, y in sorted_points:
+    for x, y in points:
         # 保留 6 位小数
         line = f"{x:.6f} {y:.6f}"
         lines.append(line)
@@ -185,6 +182,10 @@ def format_output_excel(
         for curve in result["curves"]:
             # ✅ 使用智能空格清理（图例）
             legend = smart_remove_spaces(curve.get("sample", ""), text_type="legend")
+            
+            # ✅ 删除 unknown 的曲线
+            if legend.lower() == "unknown":
+                continue
 
             # ✅ 格式化坐标点为字符串（保留6位小数，X轴升序）
             points = curve.get("point_coordinates", [])

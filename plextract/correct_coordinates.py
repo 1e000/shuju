@@ -601,9 +601,6 @@ def convert_data_points(
 
             converted_points.append((real_x, real_y))
 
-        # 按 X 排序
-        converted_points.sort(key=lambda p: p[0])
-
         # ========================
         # 2. 采样处理（插值/降采样）
         # ========================
@@ -645,7 +642,7 @@ def convert_data_points(
                     new_points.append((x_interp, y_interp))
 
             new_points.append(converted_points[-1])
-            converted_points = sorted(new_points, key=lambda p: p[0])[:min_samples]
+            converted_points = new_points[:min_samples]
 
         elif num_points > min_samples:
             # 降采样
